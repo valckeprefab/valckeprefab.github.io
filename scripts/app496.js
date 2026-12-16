@@ -1,5 +1,5 @@
 var API = null;
-var odooURL = "https://valcke-internal-test-acco.test02.accomodata.net/odoo"; //no slash at the end
+var odooURL = "https://valcke-internal-test-acco.test02.accomodata.net"; //no slash at the end
 var odooDatabase = "valcke-internal-test-acco-v19-t"
 var fetchLimit = 60; 
 //80 was too much for a query with GUID's listed in the domain
