@@ -1665,19 +1665,13 @@ async function getElementsInFreight(freightnumber) {
         domain = `[["project_id", "=", ${projectId}], ["freight", "=", "${freightnumber}"], ["state","!=","cancelled"]]`; //, ["mark_id.mark_prefix", "=", "W"]
     else
         domain = `[["project_id", "=", ${projectId}], ["state","!=","cancelled"]]`; //, ["mark_id.mark_prefix", "=", "W"]
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "trimble.connect.main",
-            domain: domain,
-            fields: '["id", "name", "freight", "pos_in_freight_number"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                elements.push({ Guid: record.name, OdooId: record.id, Freight: record.freight, PosInFreight: record.pos_in_freight_number});
-            }
+    await odooSearchReadAll(token, {
+        model: "trimble.connect.main",
+        domain: domain,
+        fields: '["id", "name", "freight", "pos_in_freight_number"]',
+    }, function (data) {
+        for (const record of data) {
+            elements.push({ Guid: record.name, OdooId: record.id, Freight: record.freight, PosInFreight: record.pos_in_freight_number});
         }
     });
 
@@ -1728,20 +1722,14 @@ async function getFreightNumbers() {
 
     //Get freightnumbers
     var freights = [];
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "trimble.connect.main",
-            //["project_id.id", "=", "${projectId}"] will perform a join on trimble.connect.main and project.project, ["project_id", "=", "${projectId}"] will not
-            domain: `[["project_id", "=", ${projectId}], ["freight", ">", "0"], ["state","!=","cancelled"]]`, //, ["mark_id.mark_prefix", "=", "W"]
-            fields: '["freight"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                freights.push(record.freight);
-            }
+    await odooSearchReadAll(token, {
+        model: "trimble.connect.main",
+        //["project_id.id", "=", "${projectId}"] will perform a join on trimble.connect.main and project.project, ["project_id", "=", "${projectId}"] will not
+        domain: `[["project_id", "=", ${projectId}], ["freight", ">", "0"], ["state","!=","cancelled"]]`, //, ["mark_id.mark_prefix", "=", "W"]
+        fields: '["freight"]',
+    }, function (data) {
+        for (const record of data) {
+            freights.push(record.freight);
         }
     });
 
@@ -2585,27 +2573,21 @@ async function visualizeConcreteFinishes() {
 
         //Get finish values
         var finishes = [];
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "project.master_marks",
-                domain: `[["project_id", "=", ${projectId}]]`, //, ["mark_id.mark_prefix", "=", "W"]
-                fields: '["id", "mark_comment"]',
-            },
-            success: function (odooData) {
-                for (var record of odooData) {
-                    if (!record.mark_comment)
-                        continue;
-                    var comment = record.mark_comment.trim();
-                    if (!comment)
-                        continue;
+        await odooSearchReadAll(token, {
+            model: "project.master_marks",
+            domain: `[["project_id", "=", ${projectId}]]`, //, ["mark_id.mark_prefix", "=", "W"]
+            fields: '["id", "mark_comment"]',
+        }, function (odooData) {
+            for (var record of odooData) {
+                if (!record.mark_comment)
+                    continue;
+                var comment = record.mark_comment.trim();
+                if (!comment)
+                    continue;
 
-                    var finish = finishes.find(x => x === comment);
-                    if (finish == undefined) {
-                        finishes.push(record.mark_comment);
-                    }
+                var finish = finishes.find(x => x === comment);
+                if (finish == undefined) {
+                    finishes.push(record.mark_comment);
                 }
             }
         });
@@ -2653,19 +2635,13 @@ async function visualizeConcreteFinishes() {
 
             //Get elements with this finish
             var guids = [];
-            await $.ajax({
-                type: "GET",
-                url: odooURL + "/api/v2/search_read",
-                headers: { "Authorization": "Bearer " + token },
-                data: {
-                    model: "trimble.connect.main",
-                    domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_comment", "=ilike", "${finish}"]]`,
-                    fields: '["id", "name"]',
-                },
-                success: function (odooData) {
-                    for (var record of odooData) {
-                        guids.push(record.name);
-                    }
+            await odooSearchReadAll(token, {
+                model: "trimble.connect.main",
+                domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_comment", "=ilike", "${finish}"]]`,
+                fields: '["id", "name"]',
+            }, function (odooData) {
+                for (var record of odooData) {
+                    guids.push(record.name);
                 }
             });
 
@@ -2714,48 +2690,42 @@ async function visualizeFreights() {
 
         //Get freightnumber per element
         var freights = [];
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "trimble.connect.main",
-                domain: '[["project_id", "=", ' + projectId + '], ["freight", ">=", "0"]]', //, ["mark_id.mark_prefix", "=", "W"]
-                order: 'freight',
-                fields: '["id", "name", "freight", "mark_id", "mark_available"]',
-            },
-            success: function (data) {
-                for (const record of data) {
-                    if (record.mark_id[0] == undefined || record.mark_id[0] == false) {
-                        continue;
-                    }
-                    var freight = freights.find(x => x.FreightNumber == record.freight);
-                    if (freight != undefined) {
-                        if (record.mark_available)
-                            freight.ObjectIdsAvailable.push(Guid.fromFullToCompressed(record.name));
-                        else
-                            freight.ObjectIdsUnavailable.push(Guid.fromFullToCompressed(record.name));
-                        freight.MarkIds.push(record.mark_id[0]);
-                        freight.Guids.push(record.name);
-                    }
-                    else {
-                        var newFreight = {
-                            FreightNumber: record.freight,
-                            Guids: [],
-                            ObjectIdsAvailable: [],//objectIds = compressed ifc ids
-                            ObjectRuntimeIdsAvailable: [],//o.id = runtimeId = number
-                            ObjectIdsUnavailable: [],//objectIds = compressed ifc ids
-                            ObjectRuntimeIdsUnavailable: [],//o.id = runtimeId = number
-                            MarkIds: [record.mark_id[0]],
-                            Surface: 0,
-                        };
-                        if (record.mark_available)
-                            newFreight.ObjectIdsAvailable = [Guid.fromFullToCompressed(record.name)];//objectIds = compressed ifc ids
-                        else
-                            newFreight.ObjectIdsUnavailable = [Guid.fromFullToCompressed(record.name)];//objectIds = compressed ifc ids
-                        newFreight.Guids.push(record.name);
-                        freights.push(newFreight);
-                    }
+        await odooSearchReadAll(token, {
+            model: "trimble.connect.main",
+            domain: '[["project_id", "=", ' + projectId + '], ["freight", ">=", "0"]]', //, ["mark_id.mark_prefix", "=", "W"]
+            order: 'freight',
+            fields: '["id", "name", "freight", "mark_id", "mark_available"]',
+        }, function (data) {
+            for (const record of data) {
+                if (record.mark_id[0] == undefined || record.mark_id[0] == false) {
+                    continue;
+                }
+                var freight = freights.find(x => x.FreightNumber == record.freight);
+                if (freight != undefined) {
+                    if (record.mark_available)
+                        freight.ObjectIdsAvailable.push(Guid.fromFullToCompressed(record.name));
+                    else
+                        freight.ObjectIdsUnavailable.push(Guid.fromFullToCompressed(record.name));
+                    freight.MarkIds.push(record.mark_id[0]);
+                    freight.Guids.push(record.name);
+                }
+                else {
+                    var newFreight = {
+                        FreightNumber: record.freight,
+                        Guids: [],
+                        ObjectIdsAvailable: [],//objectIds = compressed ifc ids
+                        ObjectRuntimeIdsAvailable: [],//o.id = runtimeId = number
+                        ObjectIdsUnavailable: [],//objectIds = compressed ifc ids
+                        ObjectRuntimeIdsUnavailable: [],//o.id = runtimeId = number
+                        MarkIds: [record.mark_id[0]],
+                        Surface: 0,
+                    };
+                    if (record.mark_available)
+                        newFreight.ObjectIdsAvailable = [Guid.fromFullToCompressed(record.name)];//objectIds = compressed ifc ids
+                    else
+                        newFreight.ObjectIdsUnavailable = [Guid.fromFullToCompressed(record.name)];//objectIds = compressed ifc ids
+                    newFreight.Guids.push(record.name);
+                    freights.push(newFreight);
                 }
             }
         });
@@ -2939,6 +2909,44 @@ var access_token = "";
 var refresh_token = "";
 var access_token_expiretime;
 var client_id = "3oVDFZt2EVPhAOfQRgsRDYI9pIcdcdTGYR7rUSST";
+//Odoo's REST API returns at most 100 records when no limit is given (without an error).
+//odooSearchReadAll reads every matching record: in pages of odooPageSize, with offset.
+//The first page keeps the given order (none: Odoo's default order), so results that fit in one page come back exactly as before.
+//Only when there are more pages, all pages are read (again) ordered also by id, so pages don't overlap or skip records.
+//success gets all records, like the success callback of $.ajax.
+var odooPageSize = 1000;
+async function odooSearchReadAll(token, data, success) {
+    var readPage = async function (order, offset) {
+        var pageData = Object.assign({}, data, { limit: odooPageSize, offset: offset });
+        if (order)
+            pageData.order = order;
+        else
+            delete pageData.order;
+        return await $.ajax({
+            type: "GET",
+            url: odooURL + "/api/v2/search_read",
+            headers: { "Authorization": "Bearer " + token },
+            data: pageData,
+        });
+    };
+
+    var records = await readPage(data.order, 0);
+    if (records.length >= odooPageSize) {
+        var order = !data.order ? "id" : (/(^|,)\s*id(\s|,|$)/.test(data.order) ? data.order : data.order + ", id");
+        records = [];
+        for (var offset = 0; ; offset += odooPageSize) {
+            var page = await readPage(order, offset);
+            records.push(...page);
+            if (page.length < odooPageSize)
+                break;
+        }
+    }
+    if (success)
+        success(records);
+    return records;
+}
+
+
 var client_secret = "PXthv4zShfW5NORk4bKFgr6O1dlYTxqD8KwFlx1S";
 var validUsers = ["mhemeryck", "agomes", "jrodenbach", "jmeeuw", "trollez", "kvangheluwe", "sdeclercq", "ddevos"];
 async function getToken() {
@@ -3075,17 +3083,12 @@ async function getRecentOdooData() {
         else {
             var booleanValues = [true, false];
             for(var bv of booleanValues){
-                await $.ajax({
-                type: "GET",
-                url: odooURL + "/api/v2/search_read",
-                headers: { "Authorization": "Bearer " + token },
-                data: {
+                await odooSearchReadAll(token, {
                     model: "trimble.connect.main",
                     domain: '[["project_id", "=", ' + id + '],["write_date", ">=", "' + lastUpdate + '"],["mark_id.mark_supplier", "=", ' + bv + ']]',
                     order: 'write_date desc',
                     fields: '["id", "write_date", "name", "date_drawn", "date_fab_planned", "date_fab_dem", "date_fab_end", "date_transported", "date_erected", "state", "mark_available", "mark_id"]',
-                },
-                success: async function (data) {
+                }, async function (data) {
                     var date = getUTCStringFromDate(new Date());
                     if (data.length > 0) {
                         console.log(date + ": " + data.length + " updated records found.");
@@ -3152,8 +3155,7 @@ async function getRecentOdooData() {
                     else {
                         console.log(date + ": no updated records found.");
                     }
-                }
-            });
+                });
             }
         }
     }
@@ -3457,21 +3459,15 @@ async function colorPanelsByFinish() {
     var projectId = await GetProjectId(projectNumber);
 
     var finishes = [];
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "project.master_marks",
-            domain: `[["project_id", "=", ${projectId}], "|", ["mark_comment", "ilike", "S%"], ["mark_comment", "ilike", "G%"], 
-                    "|", ["mark_prefix", "=", "PV"], "|", ["mark_prefix", "=", "PS"], "|", ["mark_prefix", "=", "KM"], ["mark_prefix", "=", "PLAAT"]]`,
-            fields: '["id", "mark_comment"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                if (!finishes.includes(record.mark_comment))
-                    finishes.push(record.mark_comment)
-            }
+    await odooSearchReadAll(token, {
+        model: "project.master_marks",
+        domain: `[["project_id", "=", ${projectId}], "|", ["mark_comment", "ilike", "S%"], ["mark_comment", "ilike", "G%"], 
+                "|", ["mark_prefix", "=", "PV"], "|", ["mark_prefix", "=", "PS"], "|", ["mark_prefix", "=", "KM"], ["mark_prefix", "=", "PLAAT"]]`,
+        fields: '["id", "mark_comment"]',
+    }, function (data) {
+        for (const record of data) {
+            if (!finishes.includes(record.mark_comment))
+                finishes.push(record.mark_comment)
         }
     });
 
@@ -3480,19 +3476,13 @@ async function colorPanelsByFinish() {
     var guidsPerFinish = [];
     for (var finish of finishes) {
         var guids = [];
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "trimble.connect.main",
-                domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_comment", "=", "${finish}"]]`,
-                fields: '["id", "name"]',
-            },
-            success: function (data) {
-                for (const record of data) {
-                    guids.push(record.name);
-                }
+        await odooSearchReadAll(token, {
+            model: "trimble.connect.main",
+            domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_comment", "=", "${finish}"]]`,
+            fields: '["id", "name"]',
+        }, function (data) {
+            for (const record of data) {
+                guids.push(record.name);
             }
         });
         guidsPerFinish.push({ Finish: finish, Guids: guids });
@@ -3547,21 +3537,15 @@ async function colorPanelsByMaterial(){
     var projectId = await GetProjectId(projectNumber);
 
     var materials = [];
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "project.master_marks",
-            domain: `[["project_id", "=", ${projectId}], 
-                    "|", ["mark_prefix", "=", "PV"], "|", ["mark_prefix", "=", "PS"], "|", ["mark_prefix", "=", "KM"], ["mark_prefix", "=", "PLAAT"]]`,
-            fields: '["id", "mark_material"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                if (!materials.includes(record.mark_material))
-                    materials.push(record.mark_material)
-            }
+    await odooSearchReadAll(token, {
+        model: "project.master_marks",
+        domain: `[["project_id", "=", ${projectId}], 
+                "|", ["mark_prefix", "=", "PV"], "|", ["mark_prefix", "=", "PS"], "|", ["mark_prefix", "=", "KM"], ["mark_prefix", "=", "PLAAT"]]`,
+        fields: '["id", "mark_material"]',
+    }, function (data) {
+        for (const record of data) {
+            if (!materials.includes(record.mark_material))
+                materials.push(record.mark_material)
         }
     });
 
@@ -3569,22 +3553,16 @@ async function colorPanelsByMaterial(){
 
     var guidsPerMaterial = [];
     for (var material of materials) {
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "trimble.connect.main",
-                domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_material", "=", "${material}"]]`,
-                fields: '["id", "name"]',
-            },
-            success: function (data) {
-                var guids = [];
-                for (const record of data) {
-                    guids.push(record.name);
-                }
-                guidsPerMaterial.push({ Material: material, Guids: guids });
+        await odooSearchReadAll(token, {
+            model: "trimble.connect.main",
+            domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_material", "=", "${material}"]]`,
+            fields: '["id", "name"]',
+        }, function (data) {
+            var guids = [];
+            for (const record of data) {
+                guids.push(record.name);
             }
+            guidsPerMaterial.push({ Material: material, Guids: guids });
         });
     }
 
@@ -3637,20 +3615,14 @@ async function colorWByReinforcement() {
     var projectId = await GetProjectId(projectNumber);
 
     var reinf_types = [];
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "project.master_marks",
-            domain: `[["project_id", "=", ${projectId}],["mark_prefix", "=", "W"]]`,
-            fields: '["id", "mark_reinf_type"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                if (!reinf_types.includes(record.mark_reinf_type))
-                    reinf_types.push(record.mark_reinf_type)
-            }
+    await odooSearchReadAll(token, {
+        model: "project.master_marks",
+        domain: `[["project_id", "=", ${projectId}],["mark_prefix", "=", "W"]]`,
+        fields: '["id", "mark_reinf_type"]',
+    }, function (data) {
+        for (const record of data) {
+            if (!reinf_types.includes(record.mark_reinf_type))
+                reinf_types.push(record.mark_reinf_type)
         }
     });
 
@@ -3658,22 +3630,16 @@ async function colorWByReinforcement() {
 
     var guidsPerReinftype = [];
     for (var reinfType of reinf_types) {
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "trimble.connect.main",
-                domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_reinf_type", "=", "${reinfType}"]]`,
-                fields: '["id", "name"]',
-            },
-            success: function (data) {
-                var guids = [];
-                for (const record of data) {
-                    guids.push(record.name);
-                }
-                guidsPerReinftype.push({ ReinfType: reinfType, Guids: guids });
+        await odooSearchReadAll(token, {
+            model: "trimble.connect.main",
+            domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_reinf_type", "=", "${reinfType}"]]`,
+            fields: '["id", "name"]',
+        }, function (data) {
+            var guids = [];
+            for (const record of data) {
+                guids.push(record.name);
             }
+            guidsPerReinftype.push({ ReinfType: reinfType, Guids: guids });
         });
     }
 
@@ -3726,20 +3692,14 @@ async function colorWByProfile() {
     var projectId = await GetProjectId(projectNumber);
 
     var profiles = [];
-    await $.ajax({
-        type: "GET",
-        url: odooURL + "/api/v2/search_read",
-        headers: { "Authorization": "Bearer " + token },
-        data: {
-            model: "project.master_marks",
-            domain: `[["project_id", "=", ${projectId}],["mark_prefix", "=", "W"]]`,
-            fields: '["id", "mark_profile"]',
-        },
-        success: function (data) {
-            for (const record of data) {
-                if (!profiles.includes(record.mark_profile))
-                    profiles.push(record.mark_profile)
-            }
+    await odooSearchReadAll(token, {
+        model: "project.master_marks",
+        domain: `[["project_id", "=", ${projectId}],["mark_prefix", "=", "W"]]`,
+        fields: '["id", "mark_profile"]',
+    }, function (data) {
+        for (const record of data) {
+            if (!profiles.includes(record.mark_profile))
+                profiles.push(record.mark_profile)
         }
     });
 
@@ -3747,22 +3707,16 @@ async function colorWByProfile() {
 
     var guidsPerProfile = [];
     for (var profile of profiles) {
-        await $.ajax({
-            type: "GET",
-            url: odooURL + "/api/v2/search_read",
-            headers: { "Authorization": "Bearer " + token },
-            data: {
-                model: "trimble.connect.main",
-                domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_profile", "=", "${profile}"]]`,
-                fields: '["id", "name"]',
-            },
-            success: function (data) {
-                var guids = [];
-                for (const record of data) {
-                    guids.push(record.name);
-                }
-                guidsPerProfile.push({ Profile: profile, Guids: guids });
+        await odooSearchReadAll(token, {
+            model: "trimble.connect.main",
+            domain: `[["project_id", "=", ${projectId}], ["mark_id.mark_profile", "=", "${profile}"]]`,
+            fields: '["id", "name"]',
+        }, function (data) {
+            var guids = [];
+            for (const record of data) {
+                guids.push(record.name);
             }
+            guidsPerProfile.push({ Profile: profile, Guids: guids });
         });
     }
 
@@ -4709,29 +4663,23 @@ $("#btnOdooSearchDivId").dxButton({
             //console.log(domainStr);
 
             var assembliesToSelect = [];
-            await $.ajax({
-                type: "GET",
-                url: odooURL + "/api/v2/search_read",
-                headers: { "Authorization": "Bearer " + token },
-                data: {
-                    model: "trimble.connect.main",
-                    domain: domainStr,
-                    order: 'id',
-                    fields: '["id", "mark_id", "rank", "name"]'
-                },
-                success: function (data) {
-                    if (data.length > 0) {
-                        for (var record of data) {
-                            assembliesToSelect.push(
-                                {
-                                    OdooId: record.id,
-                                    MarkId: record.mark_id[0],
-                                    OdooName: record.mark_id[1],
-                                    Rank: record.rank,
-                                    Guid: record.name,
-                                }
-                            );
-                        }
+            await odooSearchReadAll(token, {
+                model: "trimble.connect.main",
+                domain: domainStr,
+                order: 'id',
+                fields: '["id", "mark_id", "rank", "name"]'
+            }, function (data) {
+                if (data.length > 0) {
+                    for (var record of data) {
+                        assembliesToSelect.push(
+                            {
+                                OdooId: record.id,
+                                MarkId: record.mark_id[0],
+                                OdooName: record.mark_id[1],
+                                Rank: record.rank,
+                                Guid: record.name,
+                            }
+                        );
                     }
                 }
             });
